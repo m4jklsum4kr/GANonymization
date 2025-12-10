@@ -27,26 +27,43 @@ def eval_classifier(models_dir: str, data_dir: str, batch_size: int = 128, devic
                     output_dir: str = 'output', num_workers: int = 2):
     logger.info(f"Parameters: {', '.join([f'{key}: {value}' for key, value in locals().items()])}")
     os.makedirs(output_dir, exist_ok=True)
+    # Map integer device argument to a proper torch device representation.
+    torch_device = 'cpu' if device < 0 else device
     val_db = LabeledDataset(data_dir, DatasetSplit.VALIDATION,
                             Compose([GenericClassifier.weights.transforms()]))
-    model = GenericClassifier.load_from_checkpoint(checkpoint_path=get_last_ckpt(models_dir),
-                                                   classes=val_db.classes,
-                                                   multi_label=val_db.is_multi_label)
+    # GenericClassifier.__init__ requires several arguments. When loading from
+    # checkpoint we need to provide them explicitly so that the model can be
+    # reconstructed correctly on newer Lightning versions.
+    model = GenericClassifier.load_from_checkpoint(
+        checkpoint_path=get_last_ckpt(models_dir),
+        weights_only=False,  # allow loading full checkpoint (required with PyTorch >= 2.6)
+        multi_label=val_db.is_multi_label,
+        classes=val_db.classes,
+        batch_size=batch_size,
+        learning_rate=0.0003,
+        num_workers=num_workers,
+        device=torch_device,
+        val_db=val_db,
+        train_db=None,
+        class_weights=val_db.class_weight,
+    )
     model.eval()
-    model.to(device)
+    model.to(torch_device)
     if model.multi_label:
-        cm = MultilabelConfusionMatrix(num_labels=val_db.num_classes, normalize='true').to(device)
+        cm = MultilabelConfusionMatrix(num_labels=val_db.num_classes,
+                                       normalize='true').to(torch_device)
         logger.debug('Setting up evaluation for multi-label classification')
     else:
-        cm = MulticlassConfusionMatrix(num_classes=val_db.num_classes, normalize='true').to(device)
+        cm = MulticlassConfusionMatrix(num_classes=val_db.num_classes,
+                                       normalize='true').to(torch_device)
         logger.debug('Setting up evaluation for multi-class classification')
     dl = DataLoader(val_db, batch_size=batch_size, num_workers=num_workers)
     all_label = []
     all_pred = []
     for batch in tqdm(dl, desc='Evaluation'):
         images, labels = batch
-        pred = model.predict(images.to(device))
-        labels = labels.to(device)
+        pred = model.predict(images.to(torch_device))
+        labels = labels.to(torch_device)
         if val_db.is_multi_label:
             ml_pred = torch.round(pred).int()
             ml_labels = labels.int()

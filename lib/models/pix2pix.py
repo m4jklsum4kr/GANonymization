@@ -185,20 +185,27 @@ class Pix2Pix(pytorch_lightning.LightningModule):
         self.n_cpu = n_cpu
         self.img_size = img_size
 
+        # Map integer device index to an actual torch.device.
+        # Use CPU if device < 0 or if CUDA is not available.
+        if device is None or device < 0 or not torch.cuda.is_available():
+            self._device = torch.device("cpu")
+        else:
+            self._device = torch.device("cuda", device)
+
         self.transforms_ = [
             transforms.Resize((img_size, img_size)),
             transforms.ToTensor(),
             transforms.Normalize((0.5, 0.5, 0.5), (0.5, 0.5, 0.5)),
         ]
         self.criterion_GAN = torch.nn.MSELoss()
-        self.criterion_GAN.to(device)
+        self.criterion_GAN.to(self._device)
         self.criterion_pixelwise = torch.nn.L1Loss()
-        self.criterion_pixelwise.to(device)
+        self.criterion_pixelwise.to(self._device)
         self.lambda_pixel = 100
         self.generator = GeneratorUNet()
-        self.generator.to(device)
+        self.generator.to(self._device)
         self.discriminator = Discriminator()
-        self.discriminator.to(device)
+        self.discriminator.to(self._device)
 
         # Initialize weights
         self.generator.apply(weights_init_normal)

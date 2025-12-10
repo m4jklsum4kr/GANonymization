@@ -105,8 +105,10 @@ class LabeledDataset(Dataset):
             class_weight = np.mean(class_weight, axis=1)
         else:
             y = np.argmax(self.meta_data[self.labels].to_numpy(), axis=1)
+            # sklearn >=1.6 expects an ndarray for ``classes`` instead of a range object
+            classes = np.arange(self.num_classes)
             class_weight = compute_class_weight(class_weight='balanced',
-                                                classes=range(self.num_classes), y=y)
+                                                classes=classes, y=y)
         class_weights_per_label = {self.labels[idx]: class_weight[idx] for idx in
                                    range(len(self.labels))}
         logger.debug(

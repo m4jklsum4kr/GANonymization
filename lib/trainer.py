@@ -70,9 +70,20 @@ def setup(model: LightningModule, log_dir: str, models_dir: str, num_epoch: int,
             EarlyStopping(monitor=monitor, min_delta=0.00, patience=early_stop_n, verbose=False,
                           mode=metric_mode))
 
+    # Map integer device index to a proper accelerator/devices configuration.
+    if device >= 0:
+        accelerator = "gpu"
+        devices = [device]
+        torch_device = f"cuda:{device}"
+    else:
+        accelerator = "cpu"
+        # Lightning's CPUAccelerator expects an int > 0 for devices
+        devices = 1
+        torch_device = "cpu"
+
     trainer = pytorch_lightning.Trainer(deterministic=True,
-                                        accelerator="gpu" if device >= 0 else "cpu",
-                                        devices=[device] if device >= 0 else None,
+                                        accelerator=accelerator,
+                                        devices=devices,
                                         callbacks=callbacks,
                                         logger=tb_logger,
                                         max_epochs=num_epoch,
@@ -83,5 +94,5 @@ def setup(model: LightningModule, log_dir: str, models_dir: str, num_epoch: int,
         f'Train {model_name} for {num_epoch} epochs and save logs under {tb_logger.log_dir} '
         f'and models under {models_dir}')
     model.train()
-    model.to(device)
+    model.to(torch_device)
     return trainer

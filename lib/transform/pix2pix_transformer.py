@@ -23,8 +23,15 @@ class Pix2PixTransformer:
         """
         self.model = Pix2Pix.load_from_checkpoint(checkpoint_path=model_file)
         self.model.eval()
-        self.model.to(device)
-        self.device = device
+
+        # Map integer device index to an actual torch.device.
+        # Use CPU if device < 0 or if CUDA is not available.
+        if device is None or device < 0 or not torch.cuda.is_available():
+            self.device = torch.device("cpu")
+        else:
+            self.device = torch.device("cuda", device)
+
+        self.model.to(self.device)
         self.transforms_ = transforms.Compose([
             transforms.ToTensor(),
             transforms.Resize((img_size, img_size)),
